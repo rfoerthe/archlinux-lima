@@ -28,19 +28,21 @@ Arch Linux for ARM (Aarch64) on Lima
 
 ## 🛠️ Requirements / Prerequisites
 
-This list includes items that I used to build the image. You can use different versions but I can't guarantee that it will work. But I am pretty sure it will work on other Apple Silicon Macs and also with some slightly older versions of QEMU and Lima.
+This list includes items that I used to build the image. You can use different versions but I can't guarantee that it will work. But I am pretty sure it will work on other Apple Silicon Macs and also with some slightly older versions of Lima.
 
 - Macbook Pro M4
 - macOS 15
-- Homebrew (to install QEMU, Lima, etc.)
-- QEMU 10.0.0
+- Homebrew (to install Lima)
 - Lima 2.x
 
-Install QEMU and Lima with Homebrew
+Install Lima with Homebrew
 
 ```shell
-brew install qemu lima
+brew install lima
 ```
+
+QEMU is not needed on your Mac: Lima runs the VMs with Apple's Virtualization.framework (`vz`),
+and the tools the build needs (such as `qemu-img`) are installed by `create-image.sh` inside the build VM.
 
 ## 📝 Image notes
 
@@ -119,8 +121,8 @@ If you want to build an image yourself, clone the repo and build it locally.
 **Q: Can I use this on Intel Macs or x86 hosts?**
 - A: This image is built for Aarch64/ARM64. QEMU can emulate ARM on x86, but performance will be much lower.
 
-**Q: How do I update QEMU or Lima?**
-- A: Use Homebrew: `brew upgrade qemu lima`
+**Q: How do I update Lima?**
+- A: Use Homebrew: `brew upgrade lima`
 
 If you have more questions, open an [issue](https://github.com/rfoerthe/archlinux-lima/issues) or start a discussion!
 
