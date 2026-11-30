@@ -1,0 +1,13 @@
+# Lima template for a locally built Arch Linux ARM image.
+# Generated from archlinux.yaml.template by create-archlinux-template.sh,
+# which fills in the image location and its sha512 digest.
+# The image location is relative: run `limactl start` from the directory that holds this file and the image.
+images:
+- location: "@IMAGE_LOCATION@"
+  arch: "aarch64"
+  digest: "@IMAGE_DIGEST@"
+
+mounts:
+- location: "~"
+- location: "/tmp/lima"
+  writable: true
