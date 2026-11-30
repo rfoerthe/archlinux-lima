@@ -19,11 +19,8 @@ Arch Linux for ARM (Aarch64) on Lima
 ## Table of Contents
 - [Requirements / Prerequisites](#️-requirements--prerequisites)
 - [Image Notes](#-image-notes)
-- [Quick Start](#-quick-start)
-- [Output Directory](#-output-directory)
-- [How to use with Lima](#-how-to-use-with-lima)
-- [Customize qcow2 image](#-️-customize-qcow2-image)
-- [Lima VM start example](#-lima-vm-start-example)
+- [Quick Start](#️-quick-start)
+  - [Output Directory](#-output-directory)
 - [Troubleshooting / FAQ](#troubleshooting--faq)
 - [Big Ups & Shoutouts](#-big-ups--shoutouts)
 - [Pull Up & Contribute](#-pull-up--contribute)
