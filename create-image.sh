@@ -211,10 +211,52 @@ colorecho "$GREEN" "Installing GRUB bootloader ..."
 sudo mkdir -p /mnt/arch-root/boot
 sudo mount $BOOTP /mnt/arch-root/boot
 
-# alarm's linux-aarch64 kernel workaround
+# alarm's linux-aarch64 kernel workaround: the package installs the kernel as /boot/Image,
+# GRUB boots /vmlinuz-linux. Copy (not move) it, so /boot/Image (owned by the package) stays in place.
 if [ -f /mnt/arch-root/boot/Image ]; then
-    sudo mv /mnt/arch-root/boot/Image /mnt/arch-root/boot/vmlinuz-linux
+    sudo cp /mnt/arch-root/boot/Image /mnt/arch-root/boot/vmlinuz-linux
 fi
+
+# Mount the ESP at /boot explicitly. Without this entry it is only mounted by systemd-gpt-auto-generator,
+# which depends on GRUB passing LoaderDevicePartUUID. If /boot were not the ESP, a kernel upgrade would
+# write the new kernel to the root filesystem while GRUB keeps booting the old one from the ESP.
+colorecho "$GREEN" "Adding the ESP to /etc/fstab ..."
+BOOT_UUID=$(sudo blkid -s UUID -o value "$BOOTP")
+echo "UUID=$BOOT_UUID  /boot  vfat  rw,relatime,fmask=0022,dmask=0022,errors=remount-ro,nofail  0 2" \
+    | sudo tee -a /mnt/arch-root/etc/fstab
+
+# pacman hooks: refuse a kernel upgrade while the ESP is not mounted at /boot,
+# and copy every new /boot/Image to /boot/vmlinuz-linux, the kernel GRUB boots.
+# Without the copy GRUB keeps booting the old kernel, whose modules pacman has just
+# removed: no network, no SSH, and `limactl start` waits forever.
+colorecho "$GREEN" "Installing pacman hooks for kernel upgrades ..."
+sudo mkdir -p /mnt/arch-root/etc/pacman.d/hooks
+sudo tee /mnt/arch-root/etc/pacman.d/hooks/00-check-boot-mounted.hook >/dev/null <<'HOOK'
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = boot/Image
+
+[Action]
+Description = Checking that the ESP is mounted at /boot ...
+When = PreTransaction
+Exec = /usr/bin/mountpoint -q /boot
+AbortOnFail
+HOOK
+sudo tee /mnt/arch-root/etc/pacman.d/hooks/95-vmlinuz-linux.hook >/dev/null <<'HOOK'
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = boot/Image
+
+[Action]
+Description = Copying /boot/Image to /boot/vmlinuz-linux for GRUB ...
+When = PostTransaction
+Exec = /usr/bin/cp -f /boot/Image /boot/vmlinuz-linux
+HOOK
 
 sudo arch-chroot /mnt/arch-root /bin/bash <<'END'
 # --- Color output ---

@@ -118,6 +118,13 @@ If you want to build an image yourself, clone the repo and build it locally.
 **Q: The build fails with "Read-only file system" when creating `output/`.**
 - A: The repo directory is not mounted writable in the build VM. Create the build VM as shown in step 1 (`--mount-only "$PWD:w"`), or change the existing one with `limactl stop build-arch && limactl edit build-arch --mount-only "$PWD:w"` (run from the repo directory).
 
+**Q: After `pacman -Syu` with a new kernel the VM no longer starts (`limactl start` waits for SSH forever).**
+- A: In images built before this fix, the package installs the new kernel as `/boot/Image`, but GRUB boots `/boot/vmlinuz-linux`, which still holds the old kernel. Its modules are gone after the upgrade, so the VM comes up without network and SSH. Images built now copy every new `/boot/Image` to `/boot/vmlinuz-linux` with a pacman hook (and mount the ESP at `/boot` via `/etc/fstab`). In an older VM that still boots, copy the two hooks from `create-image.sh` to `/etc/pacman.d/hooks/` before the next kernel upgrade. If the upgrade already happened, run this before shutting down:
+
+  ```shell
+  sudo cp /boot/Image /boot/vmlinuz-linux
+  ```
+
 **Q: Can I use this on Intel Macs or x86 hosts?**
 - A: This image is built for Aarch64/ARM64. QEMU can emulate ARM on x86, but performance will be much lower.
 
