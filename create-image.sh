@@ -79,7 +79,7 @@ BUILD_SUFFIX="${BUILD_SUFFIX:-0}"
 IMAGE_NAME="Arch-Linux-aarch64-cloudimg-$(date '+%Y%m%d').${BUILD_SUFFIX}.img"
 COMPRESS=1
 VMIMAGES=(qcow2 vmdk)
-ROOTFS_URL="http://de3.mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
+ROOTFS_URL="${ROOTFS_URL:-https://de3.mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz}"
 ADREPO_URL="https://api.github.com/repos/kwankiu/archlinux-installer/releases/tags/kernel"
 ROOTFS_FILE=$(basename "$ROOTFS_URL")
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -124,7 +124,11 @@ mkdir -p "$WORKDIR"
 cd "$WORKDIR"
 
 colorecho "$GREEN" "Downloading Arch Linux ARM rootfs..."
-curl -LJO "$ROOTFS_URL"
+curl --fail --location --retry 3 --proto '=https' -o "$ROOTFS_FILE" "$ROOTFS_URL"
+if [[ -n "${ROOTFS_MD5:-}" ]]; then
+    # Abort before extraction if the mirror changed between the check and the download.
+    printf '%s  %s\n' "$ROOTFS_MD5" "$ROOTFS_FILE" | md5sum --check -
+fi
 
 colorecho "$GREEN" "Creating image file..."
 truncate -s 4G "$IMAGE_NAME"

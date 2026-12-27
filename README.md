@@ -142,6 +142,29 @@ attests the provenance of three files.
 | `SHA512SUMS` | SHA-512 checksum of the compressed image |
 | `archlinux.yaml` | Lima template with the image location and SHA-512 digest |
 
+### Automatic releases
+
+Every day at **04:17 UTC**, GitHub Actions checks the modification times of the
+[Arch Linux ARM archive](https://de3.mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz)
+and its [MD5 file](https://de3.mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz.md5).
+The build runs when either file is newer than the latest release and the rootfs
+checksum has changed. For older releases without a checksum in the release notes,
+the first comparison uses the release publication time alone.
+
+The workflow checks the downloaded archive against the mirror's MD5 before extracting it.
+A mismatch stops the build. After a successful build, the workflow publishes the three
+assets under the next available tag for that UTC day (for example, `20261227-03`).
+The release notes record the upstream MD5. Use `SHA512SUMS` to verify the Lima image.
+
+To preview the decision, select **Run workflow** and enable **Check for a newer rootfs
+without building or publishing**. Open the **Check Arch Linux ARM rootfs** step in
+the `plan` job to see the result.
+
+GitHub [disables scheduled runs after 60 days of inactivity in public repositories](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+If that happens, re-enable the workflow in the **Actions** tab.
+
+### Manual builds and releases
+
 **Publish a release.** Push a tag in the form `YYYYMMDD-N`, where `N` is a numeric
 build number such as `1` or `01`. To release the current commit, replace the example
 tag below with a new tag.

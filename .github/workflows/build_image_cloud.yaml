@@ -4,16 +4,52 @@ on:
   push:
     tags:
       - '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]+'
+  schedule:
+    - cron: '17 4 * * *'
   workflow_dispatch:
+    inputs:
+      check_only:
+        description: Check for a newer rootfs without building or publishing
+        type: boolean
+        default: false
+
+# Serialize the check and publication so two runs cannot release the same update.
+concurrency: archlinux-lima-releases
+
+env:
+  ROOTFS_URL: https://de3.mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      md5: ${{ steps.plan.outputs.md5 }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check Arch Linux ARM rootfs
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_UPSTREAM: ${{ github.event_name == 'schedule' || inputs.check_only }}
+        run: python3 .github/scripts/plan_build.py
+
   build:
+    needs: plan
+    if: ${{ !inputs.check_only && needs.plan.outputs.md5 != '' }}
     # Run the AArch64 chroot natively, without QEMU user-mode emulation.
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: write
       id-token: write
       attestations: write
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+      ROOTFS_MD5: ${{ needs.plan.outputs.md5 }}
 
     steps:
       - uses: actions/checkout@v7
@@ -22,13 +58,9 @@ jobs:
 
       - name: Build image and Lima template
         run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            if [[ ! "$GITHUB_REF_NAME" =~ ^[0-9]{8}-[0-9]+$ ]]; then
-              echo "::error::Expected a release tag like 20261202-01"
-              exit 1
-            fi
-            export BUILD_SUFFIX="${GITHUB_REF_NAME##*-}"
-            export IMAGE_BASE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            export BUILD_SUFFIX="${RELEASE_TAG##*-}"
+            export IMAGE_BASE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
           fi
           ./create-image.sh
 
@@ -45,17 +77,20 @@ jobs:
           subject-path: release/*
 
       - name: Publish GitHub release
-        if: github.ref_type == 'tag'
+        if: env.RELEASE_TAG != ''
         uses: ncipollo/release-action@v1
         with:
+          tag: ${{ env.RELEASE_TAG }}
+          commit: ${{ github.sha }}
+          body: 'Rootfs MD5 `${{ env.ROOTFS_MD5 }}`'
           artifacts: release/*
           artifactErrorsFailBuild: true
           makeLatest: true
-          allowUpdates: true
-          omitBody: true
+          immutableCreate: true
+          allowUpdates: ${{ github.ref_type == 'tag' }}
 
       - name: Save manual branch build for local testing
-        if: github.ref_type == 'branch'
+        if: env.RELEASE_TAG == ''
         uses: actions/upload-artifact@v7
         with:
           name: archlinux-lima
