@@ -2,7 +2,7 @@
 
 ![alt archlinux-arm logo](https://archlinuxarm.org/public/images/alarm.png)
 
-Arch Linux for ARM (Aarch64) on Lima
+Run Arch Linux ARM on an Apple Silicon Mac with Lima. Start from a GitHub release or build the image locally.
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 ![Platform: Arch Linux ARM](https://img.shields.io/badge/platform-Arch%20Linux%20ARM-1793D1?logo=arch-linux&logoColor=white)
@@ -17,43 +17,70 @@ Arch Linux for ARM (Aarch64) on Lima
 ![Powered by Lima](https://img.shields.io/badge/powered%20by-lima-blue)
 
 ## Table of Contents
-- [Requirements / Prerequisites](#️-requirements--prerequisites)
-- [Image Notes](#-image-notes)
-- [Quick Start](#️-quick-start)
-  - [Output Directory](#-output-directory)
+
+- [Requirements](#requirements)
+- [Quick start from a GitHub release](#quick-start-from-a-github-release)
+  - [Verify a downloaded image](#verify-a-downloaded-image)
+- [Build locally](#build-locally)
+  - [Output directory](#output-directory)
+- [GitHub Actions builds and releases](#github-actions-builds-and-releases)
 - [Troubleshooting / FAQ](#troubleshooting--faq)
 - [Big Ups & Shoutouts](#-big-ups--shoutouts)
 - [Pull Up & Contribute](#-pull-up--contribute)
 - [License](#license)
 
-## 🛠️ Requirements / Prerequisites
+## Requirements
 
-This list includes items that I used to build the image. You can use different versions but I can't guarantee that it will work. But I am pretty sure it will work on other Apple Silicon Macs and also with some slightly older versions of Lima.
-
-- Macbook Pro M4
-- macOS 15
-- Homebrew (to install Lima)
-- Lima 2.x
-
-Install Lima with Homebrew
+Use Lima 2.x on an Apple Silicon Mac. The local build was tested on a MacBook Pro M4 running macOS 15.
+Install Lima with Homebrew.
 
 ```shell
 brew install lima
 ```
 
-QEMU is not needed on your Mac: Lima runs the VMs with Apple's Virtualization.framework (`vz`),
-and the tools the build needs (such as `qemu-img`) are installed by `create-image.sh` inside the build VM.
+Lima uses Apple's Virtualization.framework (`vz`). You don't need QEMU on your Mac.
+For local builds, `create-image.sh` installs `qemu-img` inside the build VM.
 
-## 📝 Image notes
+> [!WARNING]
+> The image ships with the default credentials `alarm/alarm` and `root/root`.
+> Change both passwords before exposing the VM to a network.
 
-User credentials in the image
+## Quick start from a GitHub release
 
-- `alarm/alarm`
-- `root/root`
+Once a [release](https://github.com/rfoerthe/archlinux-lima/releases) includes `archlinux.yaml`,
+run these commands on your Mac to create a VM and open a shell.
 
-## ▶️ Quick Start
+```shell
+limactl start --name archlinux \
+  https://github.com/rfoerthe/archlinux-lima/releases/latest/download/archlinux.yaml
+limactl shell archlinux
+```
 
-If you want to build an image yourself, clone the repo and build it locally.
+Lima downloads the compressed QCOW2 image and checks its SHA-512 digest against
+the template. The template points to the exact release it was built for.
+To choose a specific release, copy the link to `archlinux.yaml` from that release's assets
+and use it in place of the URL above.
+
+To restart an existing VM, run `limactl start archlinux`. A new release does not update an existing VM.
+
+### Verify a downloaded image
+
+If you download the image manually, save `Arch-Linux-aarch64-cloudimg-*.qcow2.xz`
+and `SHA512SUMS` from the same release in an empty directory. Run this command
+there with the image still compressed.
+
+```shell
+shasum -a 512 -c SHA512SUMS
+```
+
+The check should print the image filename followed by `OK`. You can also use the
+GitHub CLI to verify the build provenance of the downloaded image.
+
+```shell
+gh attestation verify ./*.qcow2.xz --repo rfoerthe/archlinux-lima
+```
+
+## Build locally
 
 1. Clone this repo on your Mac
 
@@ -62,10 +89,10 @@ If you want to build an image yourself, clone the repo and build it locally.
    cd archlinux-lima
    ```
 
-1. Build the image with a Lima VM
+2. Start a Lima VM for the build
 
    ```shell
-   limactl start --name build-arch --mount-only "$PWD:w" template://debian
+   limactl start --name build-arch --mount-only "$PWD:w" template:debian
    limactl shell build-arch
    ```
 
@@ -74,7 +101,7 @@ If you want to build an image yourself, clone the repo and build it locally.
    > directory read-only by default). The build writes its images to `./output/`, so
    > they show up directly on your Mac.
 
-2. Inside the build VM run the `create-image.sh` script
+3. Inside the build VM run the `create-image.sh` script
 
    ```shell
    ./create-image.sh
@@ -84,7 +111,7 @@ If you want to build an image yourself, clone the repo and build it locally.
    Besides the images, the build creates the Lima template `output/archlinux.yaml`
    from `archlinux.yaml.template`.
 
-3. Back on your Mac start the VM from the `output` directory
+4. Back on your Mac start the VM from the `output` directory
 
    ```shell
    cd output
@@ -95,28 +122,58 @@ If you want to build an image yourself, clone the repo and build it locally.
    > and Lima resolves it against the current directory. So run `limactl start` from
    > `output/` (only needed when creating the instance, not for later restarts).
 
-### 📁 Output Directory
+### Output directory
 
-> **Note:**
-> All generated image files (such as `.qcow2.xz`, `.qcow2`, `.img`, `.vmdk`) are placed in `output/` inside the repo directory by default.
->
-> - The build VM sees the repo directory through the writable mount from step 1, so the images land directly on your Mac.
-> - The Lima template `archlinux.yaml` is written to the same directory, with a relative path to the image, so you can move or copy the whole directory.
-> - To regenerate `archlinux.yaml` (e.g. after customizing an image), run `./create-archlinux-template.sh [image]` on your Mac. Without an argument it uses the newest `.qcow2(.xz)` in `output/`.
-> - Unlike `/tmp`, `output/` survives a reboot of your Mac, so you can create more VMs from the template later.
-> - Both scripts accept a different directory: `WORKDIR=/path ./create-image.sh` and `OUTDIR=/path ./create-archlinux-template.sh`.
+By default, the build writes `.qcow2.xz`, `.img.xz`, `.vmdk.xz` and `archlinux.yaml`
+to `output/` in the repository. Keep the template and the QCOW2 image together
+if you move them. The other formats are optional for Lima.
 
+- To regenerate the template after customizing an image, run `./create-archlinux-template.sh [image]` on your Mac. By default, the script picks the newest compressed QCOW2 image in `output/`, falling back to an uncompressed one.
+- To use a different directory, run `WORKDIR=/path ./create-image.sh` in the build VM or `OUTDIR=/path ./create-archlinux-template.sh` on your Mac.
+
+## GitHub Actions builds and releases
+
+The [image workflow](.github/workflows/build_image_cloud.yaml) builds the image and
+attests the provenance of three files.
+
+| File | Purpose |
+| --- | --- |
+| `Arch-Linux-aarch64-cloudimg-*.qcow2.xz` | Compressed AArch64 disk image for Lima |
+| `SHA512SUMS` | SHA-512 checksum of the compressed image |
+| `archlinux.yaml` | Lima template with the image location and SHA-512 digest |
+
+**Publish a release.** Push a tag in the form `YYYYMMDD-N`, where `N` is a numeric
+build number such as `1` or `01`. To release the current commit, replace the example
+tag below with a new tag.
+
+```shell
+git tag 20261202-01
+git push origin 20261202-01
+```
+
+The workflow creates or updates the release for that tag and marks it as the latest.
+The release template uses the tag-specific download URL.
+
+**Test a branch.** In GitHub Actions, select **Build Arch Linux image for Aarch64**,
+choose **Run workflow** and select a branch. The workflow saves the three files
+as the `archlinux-lima` artifact for one day without publishing a release.
+Download and extract the artifact, then run the following commands in the extracted
+directory. This template uses the local image.
+
+```shell
+shasum -a 512 -c SHA512SUMS && limactl start --name archlinux-test ./archlinux.yaml
+```
 
 ## Troubleshooting / FAQ
 
 **Q: I can’t find my image after building—where is it?**
-- A: Check `output/` in the repo directory. See the [Output Directory](#-output-directory) section above.
+- A: Check `output/` in the repo directory. See the [Output directory](#output-directory) section above.
 
 **Q: My Lima VM can’t find the image or says the digest is wrong.**
 - A: Make sure you’re referencing the correct file and digest in your `archlinux.yaml`. Update the digest if you rebuild the image.
 
 **Q: The build fails with "Read-only file system" when creating `output/`.**
-- A: The repo directory is not mounted writable in the build VM. Create the build VM as shown in step 1 (`--mount-only "$PWD:w"`), or change the existing one with `limactl stop build-arch && limactl edit build-arch --mount-only "$PWD:w"` (run from the repo directory).
+- A: The repo directory is not mounted writable in the build VM. Create the build VM as shown in step 2 of [Build locally](#build-locally) (`--mount-only "$PWD:w"`), or change the existing one with `limactl stop build-arch && limactl edit build-arch --mount-only "$PWD:w"` (run from the repo directory).
 
 **Q: After `pacman -Syu` with a new kernel the VM no longer starts (`limactl start` waits for SSH forever).**
 - A: In images built before this fix, the package installs the new kernel as `/boot/Image`, but GRUB boots `/boot/vmlinuz-linux`, which still holds the old kernel. Its modules are gone after the upgrade, so the VM comes up without network and SSH. Images built now copy every new `/boot/Image` to `/boot/vmlinuz-linux` with a pacman hook (and mount the ESP at `/boot` via `/etc/fstab`). In an older VM that still boots, copy the two hooks from `create-image.sh` to `/etc/pacman.d/hooks/` before the next kernel upgrade. If the upgrade already happened, run this before shutting down:
