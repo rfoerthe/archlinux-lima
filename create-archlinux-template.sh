@@ -33,8 +33,8 @@ else
 fi
 DIGEST="sha512:$HASH"
 
-# Lima resolves a relative image location against the directory of the template file
-LOCATION="./$(basename "$IMG_PATH")"
+# Local builds keep the image next to the template. Releases pin it to the tag.
+LOCATION="${IMAGE_BASE_URL:-.}/$(basename "$IMG_PATH")"
 
 sed -e "s|@IMAGE_LOCATION@|$LOCATION|" -e "s|@IMAGE_DIGEST@|$DIGEST|" "$TEMPLATE" > "$TARGET"
 

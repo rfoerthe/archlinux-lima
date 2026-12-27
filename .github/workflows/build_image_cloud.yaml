@@ -1,57 +1,63 @@
 name: Build Arch Linux image for Aarch64
 
-# Workflow to build an Arch Linux image for Aarch64
 on:
   push:
     tags:
-      - '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]'
-
+      - '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]+'
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    # Note: Images built on a self-hosted runner are approximately half the size (~300MB) compared to those built on a GitHub-hosted runner (~600MB).
-    # runs-on: self-hosted
-    name: Build Images
     permissions:
       contents: write
       id-token: write
       attestations: write
 
-    strategy:
-      matrix:
-        model_name:
-          - "generic-uefi"
-
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v2
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Build Image
+      - name: Build image and Lima template
         run: |
-          # Extract just the build number (e.g., "01") from a tag like "20250511-01"
-          # ${GITHUB_REF_NAME} will be the tag name, e.g., 20250511-01
-          # ${GITHUB_REF_NAME##*-} extracts just the 01 part.
-          export BUILD_SUFFIX="${GITHUB_REF_NAME##*-}"
-          bash ./create-image.sh
-          cp -r output/Arch-Linux-aarch64-cloudimg-*.xz .
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^[0-9]{8}-[0-9]+$ ]]; then
+              echo "::error::Expected a release tag like 20261202-01"
+              exit 1
+            fi
+            export BUILD_SUFFIX="${GITHUB_REF_NAME##*-}"
+            export IMAGE_BASE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          fi
+          ./create-image.sh
+
+      - name: Prepare Lima assets
+        run: |
+          mkdir release
+          mv output/Arch-Linux-aarch64-cloudimg-*.qcow2.xz output/archlinux.yaml release/
+          cd release
+          sha512sum -- *.qcow2.xz > SHA512SUMS
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest@v4
         with:
-          subject-path: "Arch-Linux-aarch64-cloudimg-*.xz"
+          subject-path: release/*
 
-      - name: Upload to GitHub Release
+      - name: Publish GitHub release
+        if: github.ref_type == 'tag'
         uses: ncipollo/release-action@v1
         with:
-          artifacts: "Arch-Linux-aarch64-cloudimg-*.xz"
+          artifacts: release/*
+          artifactErrorsFailBuild: true
           makeLatest: true
           allowUpdates: true
           omitBody: true
 
-      - name: Cleanup output directory
-        run: |
-          echo "Before cleanup:" && ls -lh output/
-          rm -f output/*
-          echo "After cleanup:" && ls -lh output/
+      - name: Save manual branch build for local testing
+        if: github.ref_type == 'branch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: archlinux-lima
+          path: release/
+          compression-level: 0
+          retention-days: 1
